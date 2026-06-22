@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>myDABradio</title>
+<meta name="description" content="A low-attention radio for the car." />
+
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#14101A" />
+
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="myDABradio" />
+<link rel="apple-touch-icon" href="icon-180.png" />
+<link rel="icon" href="icon-32.png" sizes="32x32" />
+
+<style>
+  :root {
+    --bg: #14101A;
+    --surface: #211A2B;
+    --surface-2: #2D2438;
+    --line: #3A2F49;
+    --accent: #E6007E;
+    --text: #F4EFF7;
+    --muted: #A99FB5;
+    --live: #3FD17A;
+    --warn: #FFB02E;
+    --mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  header {
+    padding: calc(env(safe-area-inset-top) + 14px) 18px 10px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .wordmark { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+  .wordmark b { color: var(--accent); font-weight: 800; }
+  #installBtn {
+    display: none; font: 600 12px var(--sans); color: var(--accent);
+    background: none; border: 1px solid var(--accent); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer;
+  }
+
+  main { flex: 1; overflow-y: auto; padding: 16px 14px 12px; -webkit-overflow-scrolling: touch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .preset {
+    position: relative; text-align: left; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--line);
+    border-left: 5px solid var(--chip, var(--accent));
+    border-radius: 14px; padding: 16px 14px; min-height: 78px;
+    display: flex; flex-direction: column; justify-content: center;
+    transition: transform .08s ease, background .15s ease, border-color .15s ease;
+  }
+  .preset:active { transform: scale(0.97); }
+  .preset .name { font-size: 18px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+  .preset .loc { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .preset.active { background: var(--surface-2); border-color: var(--chip, var(--accent)); }
+  .preset.active::after {
+    content: ""; position: absolute; top: 13px; right: 13px;
+    width: 9px; height: 9px; border-radius: 50%; background: var(--chip, var(--accent));
+  }
+  .preset.active.live::after { background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  .dock {
+    border-top: 1px solid var(--line); background: var(--surface);
+    padding: 12px 20px calc(env(safe-area-inset-bottom) + 16px);
+  }
+  .status {
+    font: 600 12px var(--mono); letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted); display: flex; align-items: center; gap: 7px; height: 16px;
+  }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+  .status.live { color: var(--live); }
+  .status.live .dot { animation: pulse 1.6s ease-in-out infinite; }
+  .status.buffer { color: var(--warn); }
+  .status.buffer .dot { animation: blink .9s steps(2) infinite; }
+  .status.warn { color: var(--warn); }
+  @keyframes blink { 50% { opacity: 0; } }
+  .nowName { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; margin: 5px 0 14px; min-height: 26px; }
+
+  .controls { display: flex; align-items: center; justify-content: center; gap: 26px; }
+  .ctl {
+    background: none; border: none; color: var(--text); cursor: pointer;
+    display: grid; place-items: center; border-radius: 50%;
+    transition: transform .08s ease, opacity .15s ease;
+  }
+  .ctl:active { transform: scale(0.9); }
+  .ctl.skip { width: 64px; height: 64px; color: var(--muted); }
+  .play {
+    width: 84px; height: 84px; background: var(--accent); color: #fff;
+    box-shadow: 0 6px 0 rgba(0,0,0,0.25);
+  }
+  .play:active { transform: translateY(3px) scale(0.97); box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
+  .ctl svg { width: 100%; height: 100%; padding: 22%; }
+  .play svg { padding: 26%; }
+
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+  <header>
+    <div class="wordmark">my<b>DAB</b>radio</div>
+    <button id="installBtn">Install</button>
+  </header>
+
+  <main>
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <section class="dock">
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Tap a station</span></div>
+    <div class="nowName" id="nowName">&mdash;</div>
+    <div class="controls">
+      <button class="ctl skip" id="prevBtn" aria-label="Previous station">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5l-9 7 9 7z"/></svg>
+      </button>
+      <button class="ctl play" id="playBtn" aria-label="Play or stop">
+        <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5l12 7-12 7z"/></svg>
+      </button>
+      <button class="ctl skip" id="nextBtn" aria-label="Next station">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5l9 7-9 7z"/></svg>
+      </button>
+    </div>
+  </section>
+
+<script>
+(function () {
+  "use strict";
+
+  /* =========================================================================
+     STATIONS  -  edit this list to manage your radio.
+     streamUrl MUST start with https://  (an http:// stream is blocked here).
+     Leave streamUrl as "" if you don't have a working URL yet.
+     ========================================================================= */
+  var STATIONS = [
+    { name: "Radio Cidade",       location: "Rio de Janeiro, BR", streamUrl: "",                                                  accent: "#2BB673" },
+    { name: "CBN",                location: "Brasil \u00B7 News",  streamUrl: "https://playerservices.streamtheworld.com/api/livestream-redirect/CBN_SP_ADP_SCAAC.aac", accent: "#2D8CFF" },
+    { name: "Planet Rock",        location: "UK",                  streamUrl: "https://stream-mz.planetradio.co.uk/planetrock.mp3", accent: "#E5392F" },
+    { name: "Absolute Radio 90s", location: "UK",                  streamUrl: "https://stream-mz.planetradio.co.uk/absolute90s.aac", accent: "#18B5A7" },
+    { name: "Radio X 90s",        location: "UK",                  streamUrl: "https://media-ssl.musicradio.com/RadioX90sMP3",      accent: "#FF7A00" },
+    { name: "Capital FM",         location: "UK",                  streamUrl: "https://media-ssl.musicradio.com/CapitalMP3",        accent: "#FF2D78" },
+    { name: "Sanef 107.7",        location: "France \u00B7 Motorway", streamUrl: "",                                               accent: "#F2A100" },
+    { name: "Rai Isoradio",       location: "Italy",               streamUrl: "https://icestreaming.rai.it/6.mp3",                  accent: "#6C5CE7" },
+
+    /* Guaranteed-working demos (SomaFM). Delete these once your own stations play. */
+    { name: "Groove Salad",       location: "SomaFM",              streamUrl: "https://ice.somafm.com/groovesalad-128-mp3", accent: "#9C6ADE" },
+    { name: "Drone Zone",         location: "SomaFM",              streamUrl: "https://ice.somafm.com/dronezone-128-mp3",  accent: "#5C8DDE" },
+    { name: "Indie Pop Rocks",    location: "SomaFM",              streamUrl: "https://ice.somafm.com/indiepop-128-mp3",   accent: "#DE5C9C" }
+  ];
+
+  var stations = [];
+  var idx = -1;
+  var wantPlay = false;
+  var retried = false;
+  var wakeLock = null;
+
+  var audio = new Audio();
+  audio.preload = "none";
+
+  var els = {
+    grid: document.getElementById("grid"),
+    status: document.getElementById("status"),
+    statusText: document.getElementById("statusText"),
+    nowName: document.getElementById("nowName"),
+    play: document.getElementById("playBtn"),
+    playIcon: document.getElementById("playIcon"),
+    prev: document.getElementById("prevBtn"),
+    next: document.getElementById("nextBtn"),
+    install: document.getElementById("installBtn")
+  };
+
+  var PLAY_PATH = "M7 5l12 7-12 7z";
+  var STOP_PATH = "M6 6h12v12H6z";
+
+  function setStatus(text, kind) {
+    els.statusText.textContent = text;
+    els.status.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function colorFor(st) {
+    if (st.accent) return st.accent;
+    var h = 0, s = st.name || "";
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+    return "hsl(" + h + " 70% 55%)";
+  }
+
+  function render() {
+    els.grid.innerHTML = "";
+    stations.forEach(function (st, i) {
+      var b = document.createElement("button");
+      b.className = "preset";
+      b.style.setProperty("--chip", colorFor(st));
+      b.setAttribute("aria-label", "Play " + st.name);
+      b.innerHTML = '<div class="name"></div><div class="loc"></div>';
+      b.querySelector(".name").textContent = st.name;
+      b.querySelector(".loc").textContent = st.location || "";
+      b.addEventListener("click", function () { selectStation(i); });
+      els.grid.appendChild(b);
+    });
+    highlight();
+  }
+
+  function highlight() {
+    var tiles = els.grid.children;
+    for (var i = 0; i < tiles.length; i++) {
+      tiles[i].classList.toggle("active", i === idx);
+      tiles[i].classList.toggle("live", i === idx && wantPlay && !audio.paused);
+    }
+  }
+
+  function setNowPlaying(st) {
+    els.nowName.textContent = st ? st.name : "\u2014";
+    if (!("mediaSession" in navigator) || !st) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: st.name,
+        artist: st.location || "myDABradio",
+        album: "myDABradio",
+        artwork: [
+          { src: "icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "icon-512.png", sizes: "512x512", type: "image/png" }
+        ]
+      });
+    } catch (e) {}
+  }
+
+  function selectStation(i) {
+    if (i < 0 || i >= stations.length) return;
+    idx = i;
+    localStorage.setItem("lastIndex", String(i));
+    setNowPlaying(stations[i]);
+    play();
+  }
+
+  function play() {
+    var st = stations[idx];
+    if (!st) return;
+    if (!st.streamUrl) {
+      wantPlay = false;
+      setStatus("No stream set for this station", "warn");
+      setPlayIcon(false);
+      highlight();
+      return;
+    }
+    wantPlay = true;
+    retried = false;
+    setStatus("Connecting\u2026", "buffer");
+    if (audio.src !== st.streamUrl) audio.src = st.streamUrl;
+    var p = audio.play();
+    if (p && p.catch) p.catch(function () { setStatus("Tap play to start", null); });
+    setPlayIcon(true);
+    requestWakeLock();
+  }
+
+  function stop() {
+    wantPlay = false;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    setPlayIcon(false);
+    setStatus(idx >= 0 ? "Paused" : "Tap a station", null);
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+    highlight();
+    releaseWakeLock();
+  }
+
+  function togglePlay() {
+    if (idx < 0) { selectStation(0); return; }
+    if (wantPlay && !audio.paused) stop();
+    else play();
+  }
+
+  function step(delta) {
+    if (!stations.length) return;
+    idx = (idx + delta + stations.length) % stations.length;
+    localStorage.setItem("lastIndex", String(idx));
+    setNowPlaying(stations[idx]);
+    play();
+  }
+
+  function setPlayIcon(isPlaying) {
+    els.playIcon.firstElementChild.setAttribute("d", isPlaying ? STOP_PATH : PLAY_PATH);
+    els.play.setAttribute("aria-label", isPlaying ? "Stop" : "Play");
+  }
+
+  audio.addEventListener("playing", function () {
+    setStatus("Live", "live");
+    setPlayIcon(true);
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+    highlight();
+  });
+  audio.addEventListener("waiting", function () { if (wantPlay) setStatus("Buffering\u2026", "buffer"); });
+  audio.addEventListener("pause", function () {
+    if (wantPlay) {
+      setStatus("Paused \u2014 interrupted", null);
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+    }
+    highlight();
+  });
+  audio.addEventListener("stalled", function () { if (wantPlay) reconnect("Reconnecting\u2026"); });
+  audio.addEventListener("error", function () { if (wantPlay) reconnect("Stream error \u2014 retrying"); });
+
+  function reconnect(msg) {
+    if (retried) { setStatus("Stream unavailable \u2014 try another", "warn"); return; }
+    retried = true;
+    setStatus(msg, "buffer");
+    setTimeout(function () {
+      if (!wantPlay) return;
+      var st = stations[idx];
+      if (!st || !st.streamUrl) return;
+      audio.src = st.streamUrl + (st.streamUrl.indexOf("?") > -1 ? "&" : "?") + "_r=" + Date.now();
+      var p = audio.play();
+      if (p && p.catch) p.catch(function () {});
+    }, 2000);
+  }
+
+  if ("mediaSession" in navigator) {
+    var set = function (a, fn) { try { navigator.mediaSession.setActionHandler(a, fn); } catch (e) {} };
+    set("play", function () { if (idx < 0) selectStation(0); else play(); });
+    set("pause", stop);
+    set("stop", stop);
+    set("nexttrack", function () { step(1); });
+    set("previoustrack", function () { step(-1); });
+  }
+
+  async function requestWakeLock() {
+    if (!("wakeLock" in navigator)) return;
+    try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+  }
+  function releaseWakeLock() {
+    if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && wantPlay && !wakeLock) requestWakeLock();
+  });
+
+  els.play.addEventListener("click", togglePlay);
+  els.prev.addEventListener("click", function () { step(-1); });
+  els.next.addEventListener("click", function () { step(1); });
+
+  var deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault(); deferredPrompt = e; els.install.style.display = "block";
+  });
+  els.install.addEventListener("click", function () {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt(); deferredPrompt = null; els.install.style.display = "none";
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+
+  function init() {
+    stations = STATIONS.filter(function (s) { return s && s.name; });
+    render();
+    var last = parseInt(localStorage.getItem("lastIndex"), 10);
+    if (!isNaN(last) && last >= 0 && last < stations.length) {
+      idx = last; highlight(); setNowPlaying(stations[idx]);
+      setStatus("Tap play to start", null);
+    }
+  }
+  init();
+})();
+</script>
+</body>
+</html>
