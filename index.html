@@ -1,388 +1,1413 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>myDABradio</title>
-<meta name="description" content="A low-attention radio for the car." />
-
-<link rel="manifest" href="manifest.json" />
-<meta name="theme-color" content="#14101A" />
-
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="myDABradio" />
-<link rel="apple-touch-icon" href="icon-180.png" />
-<link rel="icon" href="icon-32.png" sizes="32x32" />
-
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Drive Radio">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0c10">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="manifest" href="manifest.json">
+<title>Drive Radio</title>
+<!-- Refactored: central configuration, safer storage, cached DOM handles, structured debug logging, accessibility focus states. -->
 <style>
-  :root {
-    --bg: #14101A;
-    --surface: #211A2B;
-    --surface-2: #2D2438;
-    --line: #3A2F49;
-    --accent: #E6007E;
-    --text: #F4EFF7;
-    --muted: #A99FB5;
-    --live: #3FD17A;
-    --warn: #FFB02E;
-    --mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
-    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  :root{
+    --bg:#0b0c10;
+    --panel:#15171d;
+    --panel-2:#1c1f27;
+    --text:#f2f3f5;
+    --dim:#8a8f9c;
+    --accent:#ff8a00;
+    --safe-top:env(safe-area-inset-top,0px);
+    --safe-bottom:env(safe-area-inset-bottom,0px);
   }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; }
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--sans);
-    height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    user-select: none;
-    -webkit-user-select: none;
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    display:flex;flex-direction:column;
+    height:100dvh;overflow:hidden;
+    padding-top:var(--safe-top);
   }
 
-  header {
-    padding: calc(env(safe-area-inset-top) + 14px) 18px 10px;
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    border-bottom: 1px solid var(--line);
+  /* ---------- Now playing ---------- */
+  #nowPlaying{
+    flex:0 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:8px 20px 0;min-height:0;overflow:hidden;position:relative;
   }
-  .wordmark { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
-  .wordmark b { color: var(--accent); font-weight: 800; }
-  #installBtn {
-    display: none; font: 600 12px var(--sans); color: var(--accent);
-    background: none; border: 1px solid var(--accent); border-radius: 999px;
-    padding: 6px 12px; cursor: pointer;
+  #npLogo{
+    width:clamp(56px,16vw,88px);height:clamp(56px,16vw,88px);
+    border-radius:18px;margin:0 auto 14px;display:none;overflow:hidden;
+    background:#fff;box-shadow:0 6px 26px rgba(0,0,0,.45);position:relative;z-index:1;
+  }
+  #npLogo.show{display:block}
+  #npLogo img{width:100%;height:100%;object-fit:contain}
+  #stationBadge{
+    font-size:clamp(13px,3.5vw,16px);font-weight:700;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--accent);margin-bottom:8px;transition:color .3s;
+  }
+  #stationName{
+    font-size:clamp(30px,8vw,52px);font-weight:800;line-height:1.05;letter-spacing:-.01em;
+  }
+  #trackName{
+    font-size:clamp(17px,4.6vw,24px);font-weight:600;color:var(--text);
+    margin-top:10px;min-height:1.3em;opacity:.92;max-width:92vw;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  #trackName:empty{opacity:0}
+  #statusRow{display:flex;align-items:center;gap:10px;margin-top:10px;min-height:26px}
+  #statusDot{width:12px;height:12px;border-radius:50%;background:var(--dim);transition:background .3s}
+  #statusDot.live{background:#34d069;box-shadow:0 0 12px #34d06988}
+  #statusDot.buffering{background:var(--accent);animation:pulse .7s infinite}
+  #statusDot.error{background:#ff4d4d}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  #statusText{font-size:clamp(14px,3.8vw,17px);color:var(--dim);font-weight:600;user-select:text}
+  #glow{
+    position:absolute;inset:0;pointer-events:none;opacity:.55;transition:background 1s;
+    background:radial-gradient(60% 45% at 50% 42%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%);
   }
 
-  main { flex: 1; overflow-y: auto; padding: 16px 14px 12px; -webkit-overflow-scrolling: touch; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .preset {
-    position: relative; text-align: left; cursor: pointer;
-    background: var(--surface); border: 1px solid var(--line);
-    border-left: 5px solid var(--chip, var(--accent));
-    border-radius: 14px; padding: 16px 14px; min-height: 78px;
-    display: flex; flex-direction: column; justify-content: center;
-    transition: transform .08s ease, background .15s ease, border-color .15s ease;
+  /* ---------- Avatars (logos) ---------- */
+  .avatar{
+    width:52px;height:52px;border-radius:13px;flex-shrink:0;overflow:hidden;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:800;font-size:22px;color:#0b0c10;line-height:1;
   }
-  .preset:active { transform: scale(0.97); }
-  .preset .name { font-size: 18px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
-  .preset .loc { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
-  .preset.active { background: var(--surface-2); border-color: var(--chip, var(--accent)); }
-  .preset.active::after {
-    content: ""; position: absolute; top: 13px; right: 13px;
-    width: 9px; height: 9px; border-radius: 50%; background: var(--chip, var(--accent));
-  }
-  .preset.active.live::after { background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .35; } }
+  .avatar img{width:100%;height:100%;object-fit:contain;background:#fff}
 
-  .dock {
-    border-top: 1px solid var(--line); background: var(--surface);
-    padding: 12px 20px calc(env(safe-area-inset-bottom) + 16px);
+  /* ---------- Transport ---------- */
+  #transport{
+    display:flex;align-items:center;justify-content:center;gap:4vw;
+    padding:4px 16px 10px;
   }
-  .status {
-    font: 600 12px var(--mono); letter-spacing: .12em; text-transform: uppercase;
-    color: var(--muted); display: flex; align-items: center; gap: 7px; height: 16px;
+  .tbtn{
+    border:none;border-radius:50%;cursor:pointer;color:var(--text);
+    background:var(--panel);display:flex;align-items:center;justify-content:center;
+    transition:transform .08s, background .2s;touch-action:manipulation;
   }
-  .status .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
-  .status.live { color: var(--live); }
-  .status.live .dot { animation: pulse 1.6s ease-in-out infinite; }
-  .status.buffer { color: var(--warn); }
-  .status.buffer .dot { animation: blink .9s steps(2) infinite; }
-  .status.warn { color: var(--warn); }
-  @keyframes blink { 50% { opacity: 0; } }
-  .nowName { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; margin: 5px 0 14px; min-height: 26px; }
+  .tbtn:active{transform:scale(.93);background:var(--panel-2)}
+  button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+  .skip{width:clamp(72px,20vw,100px);height:clamp(72px,20vw,100px)}
+  .skip svg{width:46%;height:46%;fill:currentColor}
+  #playBtn{
+    width:clamp(104px,28vw,144px);height:clamp(104px,28vw,144px);
+    background:var(--accent);color:#0b0c10;box-shadow:0 8px 32px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  #playBtn svg{width:44%;height:44%;fill:currentColor}
 
-  .controls { display: flex; align-items: center; justify-content: center; gap: 26px; }
-  .ctl {
-    background: none; border: none; color: var(--text); cursor: pointer;
-    display: grid; place-items: center; border-radius: 50%;
-    transition: transform .08s ease, opacity .15s ease;
+  /* ---------- Presets ---------- */
+  #presets{
+    display:grid;grid-template-columns:repeat(2,1fr);
+    /* Tiles never shrink below a fat 76px tap target; if the list outgrows
+       the screen, the grid scrolls instead of squeezing every row thinner. */
+    grid-auto-rows:minmax(76px,1fr);
+    gap:10px;
+    padding:0 16px calc(12px + var(--safe-bottom));
+    flex:1 1 auto;min-height:0;
+    overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
   }
-  .ctl:active { transform: scale(0.9); }
-  .ctl.skip { width: 64px; height: 64px; color: var(--muted); }
-  .play {
-    width: 84px; height: 84px; background: var(--accent); color: #fff;
-    box-shadow: 0 6px 0 rgba(0,0,0,0.25);
+  .preset{
+    border:none;border-radius:16px;cursor:pointer;text-align:left;
+    background:var(--panel);color:var(--text);
+    padding:10px 14px;min-height:0;overflow:hidden;
+    display:flex;flex-direction:row;align-items:center;gap:12px;
+    border-left:6px solid var(--pc,#555);
+    transition:transform .08s, background .2s;touch-action:manipulation;
   }
-  .play:active { transform: translateY(3px) scale(0.97); box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
-  .ctl svg { width: 100%; height: 100%; padding: 22%; }
-  .play svg { padding: 26%; }
+  .preset:active{transform:scale(.97)}
+  .preset.active{background:color-mix(in srgb, var(--pc,#555) 22%, var(--panel));outline:3px solid var(--pc,#555)}
+  .preset .pmeta{display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;flex:1}
+  .preset .pname{font-size:clamp(16px,4.5vw,21px);font-weight:800;line-height:1.12;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+  .preset .pfreq{font-size:clamp(12px,3.2vw,14px);font-weight:700;color:var(--dim);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  /* ---------- Top bar ---------- */
+  #topbar{display:flex;justify-content:flex-end;padding:8px 14px 0}
+  #gear{
+    border:none;background:transparent;color:var(--dim);cursor:pointer;
+    width:60px;height:60px;border-radius:50%;font-size:30px;touch-action:manipulation;
+  }
+  #gear:active{background:var(--panel)}
+
+  /* ---------- Geo auto-tune chip ---------- */
+  /* Sanef auto-tune status lives in Settings now, not on the main view */
+  #geoStatus{margin-top:6px;font-weight:800;letter-spacing:.03em;color:var(--dim);text-transform:none}
+  #geoStatus:empty{display:none}
+  #geoStatus.on{color:var(--text)}
+  .stItem .ssub.wrap{white-space:normal;line-height:1.35}
+
+  /* ---------- Settings sheet ---------- */
+  #sheet{
+    position:fixed;inset:0;background:rgba(5,6,8,.92);backdrop-filter:blur(6px);
+    display:none;flex-direction:column;z-index:10;
+    padding:calc(14px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
+    overflow-y:auto;
+  }
+  #sheet.open{display:flex}
+  #sheet h2{font-size:22px;margin-bottom:4px}
+  #sheet p.hint{color:var(--dim);font-size:14px;margin-bottom:16px;line-height:1.4;user-select:text}
+  .srow{display:flex;gap:10px;margin-bottom:10px}
+  .srow input{
+    flex:1;background:var(--panel);border:1px solid #2a2e38;border-radius:14px;
+    color:var(--text);font-size:16px;padding:14px 16px;min-width:0;user-select:text;-webkit-user-select:text;
+  }
+  .srow button, .sheetbtn{
+    background:var(--accent);border:none;border-radius:14px;color:#0b0c10;
+    font-size:16px;font-weight:800;padding:14px 18px;cursor:pointer;
+  }
+  .sheetbtn.ghost{background:var(--panel);color:var(--text)}
+  #results{margin:8px 0 18px}
+  .result, .stItem{
+    background:var(--panel);border-radius:14px;padding:12px 14px;margin-bottom:8px;
+    display:flex;align-items:center;gap:10px;
+  }
+  .result .meta, .stItem .meta{flex:1;min-width:0}
+  .result .rname, .stItem .sname{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .result .rsub, .stItem .ssub{color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text}
+  .miniBtn{
+    background:var(--panel-2);border:1px solid #2a2e38;border-radius:12px;color:var(--text);
+    font-size:15px;font-weight:700;padding:13px 17px;min-width:48px;min-height:48px;
+    cursor:pointer;flex-shrink:0;touch-action:manipulation;
+  }
+  .miniBtn.danger{color:#ff6b6b}
+  .miniBtn:disabled{opacity:.55;cursor:not-allowed}
+  #closeSheet{margin-top:auto}
+  h3.sec{font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:18px 0 8px}
+
+  /* ---------- Waiting for the first tap (iOS blocks audio until one) ---------- */
+  body.needs-tap #statusText{color:var(--text)}
+  body.needs-tap #playBtn{animation:nudge 1.6s ease-in-out infinite}
+  @keyframes nudge{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+  @media (prefers-reduced-motion:reduce){
+    body.needs-tap #playBtn, #statusDot.buffering{animation:none}
+  }
+
+  /* ---------- Landscape: phone turned sideways on a dash mount ----------
+     Now-playing and transport on the left, presets on the right, so nothing
+     is squeezed into the short height. Sizes key off the height (vh), not
+     the width, because height is what's scarce here. */
+  @media (orientation:landscape) and (max-height:600px){
+    body{
+      display:grid;
+      grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+      grid-template-rows:minmax(0,1fr) auto;
+      grid-template-areas:"now presets" "transport presets";
+      padding-left:env(safe-area-inset-left,0px);
+      padding-right:env(safe-area-inset-right,0px);
+    }
+    #topbar{
+      position:absolute;z-index:2;padding:0;
+      top:calc(2px + var(--safe-top));left:calc(2px + env(safe-area-inset-left,0px));
+    }
+    #gear{width:52px;height:52px;font-size:26px}
+    #nowPlaying{grid-area:now;padding:6px 14px 0}
+    #npLogo{width:clamp(40px,15vh,68px);height:clamp(40px,15vh,68px);border-radius:14px;margin-bottom:8px}
+    #stationBadge{font-size:clamp(11px,3.6vh,15px);margin-bottom:4px}
+    #stationName{font-size:clamp(22px,9vh,44px)}
+    #trackName{font-size:clamp(14px,5vh,21px);margin-top:6px;max-width:100%}
+    #statusRow{margin-top:6px}
+    #statusText{font-size:clamp(13px,4.2vh,17px)}
+    #transport{grid-area:transport;gap:3vw;padding:6px 12px calc(10px + var(--safe-bottom))}
+    .skip{width:clamp(58px,21vh,92px);height:clamp(58px,21vh,92px)}
+    #playBtn{width:clamp(82px,30vh,128px);height:clamp(82px,30vh,128px)}
+    #presets{
+      grid-area:presets;grid-auto-rows:minmax(62px,1fr);gap:8px;
+      padding:calc(10px + var(--safe-top)) 12px calc(10px + var(--safe-bottom)) 4px;
+    }
+    .preset{padding:8px 12px;gap:10px}
+    .preset .avatar{width:44px;height:44px;border-radius:11px;font-size:19px}
+    #sheet{
+      padding-left:calc(16px + env(safe-area-inset-left,0px));
+      padding-right:calc(16px + env(safe-area-inset-right,0px));
+    }
+  }
 </style>
 </head>
 <body>
-  <header>
-    <div class="wordmark">my<b>DAB</b>radio</div>
-    <button id="installBtn">Install</button>
-  </header>
 
-  <main>
-    <div class="grid" id="grid"></div>
-  </main>
+<div id="topbar"><button id="gear" aria-label="Settings">&#9881;</button></div>
 
-  <section class="dock">
-    <div class="status" id="status"><span class="dot"></span><span id="statusText">Tap a station</span></div>
-    <div class="nowName" id="nowName">&mdash;</div>
-    <div class="controls">
-      <button class="ctl skip" id="prevBtn" aria-label="Previous station">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5l-9 7 9 7z"/></svg>
-      </button>
-      <button class="ctl play" id="playBtn" aria-label="Play or stop">
-        <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5l12 7-12 7z"/></svg>
-      </button>
-      <button class="ctl skip" id="nextBtn" aria-label="Next station">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5l9 7-9 7z"/></svg>
-      </button>
+<div id="nowPlaying">
+  <div id="glow"></div>
+  <div id="npLogo"></div>
+  <div id="stationBadge">DAB &middot; PRESET 1</div>
+  <div id="stationName">&mdash;</div>
+  <div id="trackName"></div>
+  <div id="statusRow"><div id="statusDot"></div><div id="statusText">Tap play to start</div></div>
+</div>
+
+<div id="transport">
+  <button class="tbtn skip" id="prevBtn" aria-label="Previous station">
+    <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM21 6l-10 6 10 6z"/></svg>
+  </button>
+  <button class="tbtn" id="playBtn" aria-label="Play / pause">
+    <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+    <svg id="pauseIcon" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+  </button>
+  <button class="tbtn skip" id="nextBtn" aria-label="Next station">
+    <svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM3 6l10 6-10 6z"/></svg>
+  </button>
+</div>
+
+<div id="presets"></div>
+
+<div id="sheet">
+  <h2>Stations</h2>
+  <p class="hint">Search the worldwide radio directory to add a station, or paste a direct stream URL (.mp3 / .aac). Steering-wheel "next / previous track" buttons switch presets in order, and so does swiping left or right across the station name.</p>
+
+  <h3 class="sec">In the car</h3>
+  <div class="stItem">
+    <div class="meta">
+      <div class="sname">Keep screen on</div>
+      <div class="ssub wrap">Stops the phone dimming or locking while a station is playing, so the presets stay one tap away.</div>
+      <div class="ssub wrap" id="awakeStatus"></div>
     </div>
-  </section>
+    <button class="miniBtn" id="awakeToggle">On</button>
+  </div>
+
+  <h3 class="sec">Automatic motorway radio</h3>
+  <div class="stItem">
+    <div class="meta">
+      <div class="sname">Switch by location</div>
+      <div class="ssub wrap">Auto-tunes to the motorway radio while you're driving a covered network &mdash; Sanef 107.7 on its French autoroutes, Rai Isoradio on the Italian autostrade &mdash; and returns to your previous station when you leave. Needs location permission and HTTPS.</div>
+      <div class="ssub wrap" id="geoStatus"></div>
+    </div>
+    <button class="miniBtn" id="geoToggle">Off</button>
+  </div>
+
+  <h3 class="sec">Search directory</h3>
+  <div class="srow">
+    <input id="q" type="text" placeholder="e.g. Radio Cidade" enterkeyhint="search">
+    <button id="searchBtn">Search</button>
+  </div>
+  <div id="results"></div>
+
+  <h3 class="sec">Add by URL</h3>
+  <div class="srow"><input id="mName" type="text" placeholder="Station name"></div>
+  <div class="srow"><input id="mUrl" type="url" placeholder="https://stream...mp3"><button id="addManual">Add</button></div>
+
+  <h3 class="sec">Your presets</h3>
+  <div id="stationList"></div>
+
+  <button class="sheetbtn ghost" id="closeSheet">Done</button>
+</div>
+
+<audio id="player" preload="none"></audio>
 
 <script>
-(function () {
-  "use strict";
+(() => {
+  const epoch = () => Math.floor(Date.now()/1000);
+  const CONFIG = Object.freeze({
+    API_TIMEOUT: 4000,
+    BUFFER_TIMEOUT: 14000,
+    RECONNECT_MIN: 2000,
+    RECONNECT_MAX: 30000,
+    META_POLL_MS: 20000,
+    RESUME_POLL_MS: 3000,
+    SILENT_STALL_MS: 12000,
+    CACHE_TTL_MS: 7*24*60*60*1000,
+    SEARCH_LIMIT: '12',
+    DEFAULT_STATION_ID: 'cidade'
+  });
+  const DEBUG = false;
+  function logError(context, err){ if(DEBUG) console.warn('[Drive Radio]', context, err); }
 
-  /* =========================================================================
-     STATIONS  -  edit this list to manage your radio.
-     streamUrl MUST start with https://  (an http:// stream is blocked here).
-     Leave streamUrl as "" if you don't have a working URL yet.
-     ========================================================================= */
-  var STATIONS = [
-    { name: "Radio Cidade",       location: "Rio de Janeiro, BR", streamUrl: "",                                                  accent: "#2BB673" },
-    { name: "CBN",                location: "Brasil \u00B7 News",  streamUrl: "https://playerservices.streamtheworld.com/api/livestream-redirect/CBN_SP_ADP_SCAAC.aac", accent: "#2D8CFF" },
-    { name: "Planet Rock",        location: "UK",                  streamUrl: "https://stream-mz.planetradio.co.uk/planetrock.mp3", accent: "#E5392F" },
-    { name: "Absolute Radio 90s", location: "UK",                  streamUrl: "https://stream-mz.planetradio.co.uk/absolute90s.aac", accent: "#18B5A7" },
-    { name: "Radio X 90s",        location: "UK",                  streamUrl: "https://media-ssl.musicradio.com/RadioX90sMP3",      accent: "#FF7A00" },
-    { name: "Capital FM",         location: "UK",                  streamUrl: "https://media-ssl.musicradio.com/CapitalMP3",        accent: "#FF2D78" },
-    { name: "Sanef 107.7",        location: "France \u00B7 Motorway", streamUrl: "",                                               accent: "#F2A100" },
-    { name: "Rai Isoradio",       location: "Italy",               streamUrl: "https://icestreaming.rai.it/6.mp3",                  accent: "#6C5CE7" },
-
-    /* Guaranteed-working demos (SomaFM). Delete these once your own stations play. */
-    { name: "Groove Salad",       location: "SomaFM",              streamUrl: "https://ice.somafm.com/groovesalad-128-mp3", accent: "#9C6ADE" },
-    { name: "Drone Zone",         location: "SomaFM",              streamUrl: "https://ice.somafm.com/dronezone-128-mp3",  accent: "#5C8DDE" },
-    { name: "Indie Pop Rocks",    location: "SomaFM",              streamUrl: "https://ice.somafm.com/indiepop-128-mp3",   accent: "#DE5C9C" }
+  const DEFAULTS = [
+    {
+      id:'cidade', name:'Rádio Cidade', sub:'102.9 · Rio de Janeiro', color:'#9b30d9',
+      urls:[],
+      rbSearch:'Radio Cidade', rbCountry:'BR',
+      rbState:'Rio de Janeiro', rbNameHint:/rio|102/i, resolverV:2,
+      preferHosts:['jb.fm','mobradio','radiocidade','mediastream','minhawebradio'],
+      avoidHosts:['raddio','streema','onlineradiobox','radio-addict','vox.rocks',
+                  'zeno.fm','radios.com.br','tunein','streamtheworld']
+    },
+    {
+      id:'planet', name:'Planet Rock', sub:'Classic Rock · UK', color:'#e23b3b',
+      urls:[], rbSearch:'Planet Rock', rbCountry:'GB', directoryFirst:true,
+      bauerCodes:['pln','prk','planetrock']
+    },
+    {
+      id:'radiox', name:'Radio X', sub:'Rock · UK', color:'#34d069',
+      urls:[], rbSearch:'Radio X', rbCountry:'GB', rbNameHint:/radio ?x/i, directoryFirst:true
+    },
+    {
+      id:'cbn', name:'CBN Brasil', sub:'News · Brazil', color:'#2bb3ff',
+      urls:[], rbSearch:'CBN', rbCountry:'BR', rbNameHint:/cbn|brasil/i
+    },
+    {
+      id:'capital', name:'Capital FM', sub:'Pop · UK', color:'#ff5fa2',
+      urls:[], rbSearch:'Capital FM', rbCountry:'GB', directoryFirst:true
+    },
+    {
+      // Italy's motorway radio — the counterpart of Sanef 107.7. Rai
+      // Isoradio (103.3 FM, same frequency nationwide) carries traffic and
+      // travel bulletins for the autostrade and is relayed inside tunnels.
+      // Free public Rai stream; the directory lookup keeps URLs fresh.
+      id:'isoradio', name:'Rai Isoradio', sub:'103.3 · Autostrade · Italy', color:'#4f8cff',
+      urls:['https://icestreaming.rai.it/6.mp3'],
+      rbSearch:'Isoradio', rbCountry:'IT', rbNameHint:/isoradio/i,
+      preferHosts:['rai.it']
+    },
+    {
+      id:'sanef-idf', name:'Sanef 107.7', sub:'107.7 · Île-de-France', color:'#ffb340',
+      urls:['https://sanef.ice.infomaniak.ch/sanef1077-idf.mp3']
+    },
+    {
+      id:'sanef-reg', name:'Sanef 107.7 Régions', sub:'107.7 · Nord / Est / Ouest', color:'#ff8a00',
+      urls:[
+        'https://sanef.ice.infomaniak.ch/sanef1077-regions.mp3',
+        'https://sanef.ice.infomaniak.ch/sanef1077-nord.mp3'
+      ]
+    }
   ];
 
-  var stations = [];
-  var idx = -1;
-  var wantPlay = false;
-  var retried = false;
-  var wakeLock = null;
+  // Stations to drop from any saved list on load, so stale or broken entries
+  // don't linger for an existing install. Matched by id and by name/sub so we
+  // catch leftovers from older app versions even when their id differs. They're
+  // also gone from DEFAULTS, so they're never re-added.
+  function isRetired(s){
+    const id   = s.id;
+    const name = (s.name||'').toLowerCase().trim();
+    const sub  = (s.sub||'').toLowerCase();
+    if(id === 'talksport' || name === 'talksport')    return true;
+    // ALL "Absolute …" Bauer presets (Absolute Radio / Absolute Rock /
+    // Absolute Classic Rock / Absolute 90s…): their direct streams are
+    // token-gated and die constantly. Match by prefix so any variant left
+    // over from an older install is purged, whatever its exact id/name.
+    if(id === 'abs90s' || id === 'absrock' || /^absolute\b/.test(name)) return true;
+    // Short-lived preset from the previous build, replaced by Rai Isoradio.
+    if(id === 'virginit' || name === 'virgin radio rock') return true;
+    // Drop the dead "Planet Rock · DAB · UK" duplicate but keep the working
+    // "Planet Rock · Classic Rock · UK".
+    if(name === 'planet rock' && /\bdab\b/.test(sub)) return true;
+    return false;
+  }
 
-  var audio = new Audio();
-  audio.preload = "none";
+  let stations = DEFAULTS.map(s => ({...s, urls:[...s.urls]}));
+  let current = 0;
+  let urlIdx = 0;
+  let tuneSeq = 0;         // bumped on every tune(); stale async tunes must bail
+  let wantPlaying = false;
+  let everPlayed = false;  // has audio actually started at least once this session?
+  let needsTap = false;    // autoplay was blocked at launch — waiting for one tap
+  let playSeq = 0;         // bumped on every play(); stale play() promises must bail
+  const state = { get current(){return current}, set current(v){current=v}, get urlIdx(){return urlIdx}, set urlIdx(v){urlIdx=v}, get wantPlaying(){return wantPlaying}, set wantPlaying(v){wantPlaying=v}, get tuneSeq(){return tuneSeq}, set tuneSeq(v){tuneSeq=v} };
+  const $ = id => document.getElementById(id);
+  const player = $('player');
+  const DOM = Object.freeze({
+    playBtn:$('playBtn'), prevBtn:$('prevBtn'), nextBtn:$('nextBtn'), gear:$('gear'), closeSheet:$('closeSheet'),
+    searchBtn:$('searchBtn'), addManual:$('addManual'), q:$('q'), presets:$('presets'), stationList:$('stationList'),
+    results:$('results'), statusDot:$('statusDot'), statusText:$('statusText'), stationBadge:$('stationBadge'),
+    stationName:$('stationName'), trackName:$('trackName'), npLogo:$('npLogo'), geoToggle:$('geoToggle'), geoStatus:$('geoStatus')
+  });
 
-  var els = {
-    grid: document.getElementById("grid"),
-    status: document.getElementById("status"),
-    statusText: document.getElementById("statusText"),
-    nowName: document.getElementById("nowName"),
-    play: document.getElementById("playBtn"),
-    playIcon: document.getElementById("playIcon"),
-    prev: document.getElementById("prevBtn"),
-    next: document.getElementById("nextBtn"),
-    install: document.getElementById("installBtn")
+  /* ---------------- persistence ----------------
+     Saves to the browser's localStorage, which persists across refreshes,
+     app restarts and reboots in any real browser. (window.storage, if present
+     in a preview sandbox, is used as a secondary mirror only.) */
+  const store = {
+    get(key){
+      try{ const v = localStorage.getItem(key); if(v!=null) return v; }catch(e){ logError('localStorage.get '+key, e); }
+      return null;
+    },
+    set(key,val){
+      try{ localStorage.setItem(key,val); }catch(e){ logError('localStorage.set '+key, e); }
+      try{ if(window.storage) window.storage.set(key,val); }catch(e){ logError('preview storage.set '+key, e); }
+    },
+    getJSON(key, fallback=null){
+      const raw = this.get(key);
+      if(raw == null) return fallback;
+      try{ return JSON.parse(raw); }catch(e){ logError('store.getJSON '+key, e); return fallback; }
+    },
+    setJSON(key,val){ this.set(key, JSON.stringify(val)); }
   };
 
-  var PLAY_PATH = "M7 5l12 7-12 7z";
-  var STOP_PATH = "M6 6h12v12H6z";
-
-  function setStatus(text, kind) {
-    els.statusText.textContent = text;
-    els.status.className = "status" + (kind ? " " + kind : "");
+  function loadSaved(){
+    try{
+      let saved = store.getJSON('drive-radio-stations');
+      if(!saved) return;
+      if(Array.isArray(saved)) saved = saved.filter(s => !isRetired(s));
+      if(Array.isArray(saved) && saved.length){
+        // bring in any default stations added since the list was last saved
+        DEFAULTS.forEach(d=>{
+          if(!saved.some(s=>s.id===d.id)) saved.push({...d, urls:[...d.urls]});
+        });
+        // refresh built-in stations with the latest shipped URLs and lookup info
+        saved.forEach(s=>{
+          const d = DEFAULTS.find(x=>x.id===s.id);
+          if(!d) return;
+          // Keep built-in labels in sync with the shipped defaults so updated
+          // names/subs (e.g. the Sanef motorway lists) show up on existing installs.
+          s.name = d.name; s.sub = d.sub; s.color = d.color;
+          s.bauerCodes = d.bauerCodes ? [...d.bauerCodes] : undefined;
+          s.rbSearch = d.rbSearch; s.rbCountry = d.rbCountry; s.rbExact = d.rbExact;
+          s.directoryFirst = d.directoryFirst;
+          s.fallbackUrls = d.fallbackUrls ? [...d.fallbackUrls] : undefined;
+          s.preferHosts = d.preferHosts ? [...d.preferHosts] : undefined;
+          s.avoidHosts = d.avoidHosts ? [...d.avoidHosts] : undefined;
+          s.rbState = d.rbState; s.rbNameHint = d.rbNameHint;
+          // resolver rules changed since this was cached → old URLs may point
+          // at the wrong station entirely; purge and re-resolve
+          if(d.resolverV && s.resolverV !== d.resolverV){
+            s.urls = []; s.urlsTs = 0; s.resolverV = d.resolverV;
+          }
+          // keep previously resolved URLs for instant startup; only seed from
+          // defaults for stations that never use the directory
+          if(!d.directoryFirst && !d.rbSearch) s.urls = [...d.urls];
+          else if(!Array.isArray(s.urls)) s.urls = [];
+        });
+        stations = saved;
+      }
+    }catch(e){ /* first run or unreadable — keep defaults */ }
+  }
+  function save(){
+    // strip transient runtime flags so they don't get frozen into storage
+    const clean = stations.map(s=>{ const c={...s}; delete c._refreshed; return c; });
+    store.setJSON('drive-radio-stations', clean);
   }
 
-  function colorFor(st) {
-    if (st.accent) return st.accent;
-    var h = 0, s = st.name || "";
-    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
-    return "hsl(" + h + " 70% 55%)";
+  /* ---------------- radio directory (radio-browser.info) ----------------
+     Mirrors go down individually all the time — rotate with a short timeout
+     so one dead server costs 4 seconds, not the whole feature. */
+  const RB_MIRRORS = [
+    'https://all.api.radio-browser.info',
+    'https://de2.api.radio-browser.info',
+    'https://fi1.api.radio-browser.info',
+    'https://nl1.api.radio-browser.info'
+  ];
+  async function rbSearch(name, country, exact){
+    const p = new URLSearchParams({name, limit:CONFIG.SEARCH_LIMIT, hidebroken:'true', order:'clickcount', reverse:'true'});
+    if(country) p.set('countrycode', country);
+    if(exact) p.set('nameExact', 'true');
+    for(const base of RB_MIRRORS){
+      try{
+        const res = await fetch(base + '/json/stations/search?' + p.toString(), {signal: AbortSignal.timeout(CONFIG.API_TIMEOUT)});
+        if(res.ok) return await res.json();
+      }catch(e){ logError('ignored exception', e); }
+    }
+    throw new Error('directory unreachable');
   }
-
-  function render() {
-    els.grid.innerHTML = "";
-    stations.forEach(function (st, i) {
-      var b = document.createElement("button");
-      b.className = "preset";
-      b.style.setProperty("--chip", colorFor(st));
-      b.setAttribute("aria-label", "Play " + st.name);
-      b.innerHTML = '<div class="name"></div><div class="loc"></div>';
-      b.querySelector(".name").textContent = st.name;
-      b.querySelector(".loc").textContent = st.location || "";
-      b.addEventListener("click", function () { selectStation(i); });
-      els.grid.appendChild(b);
+  // Narrow directory results to the intended station when many share a name:
+  // hard-require the state if any entry matches it, then prefer name hints.
+  function filterStations(list, st){
+    let out = list || [];
+    if(st.rbState){
+      const want = st.rbState.toLowerCase();
+      const inState = out.filter(x => (x.state||'').toLowerCase().includes(want));
+      if(inState.length) out = inState;
+    }
+    if(st.rbNameHint){
+      const hinted = out.filter(x => st.rbNameHint.test((x.name||'') + ' ' + (x.tags||'')));
+      if(hinted.length) out = hinted;
+    }
+    return out;
+  }
+  // Order directory URLs best-first for a station: its own hosts first, known
+  // ad-injecting relay mirrors dropped (unless nothing else is left).
+  function rankUrls(urls, st){
+    const host = u => { try{ return new URL(u).hostname.toLowerCase(); }catch(e){ return ''; } };
+    const prefer = st.preferHosts || [], avoid = st.avoidHosts || [];
+    const kept = urls.filter(u => !avoid.some(a => host(u).includes(a)));
+    const pool = kept.length ? kept : urls; // never strand the station with zero URLs
+    return pool.slice().sort((a,b)=>{
+      const pa = prefer.some(p=>host(a).includes(p)) ? 0 : 1;
+      const pb = prefer.some(p=>host(b).includes(p)) ? 0 : 1;
+      return pa - pb;
     });
-    highlight();
   }
-
-  function highlight() {
-    var tiles = els.grid.children;
-    for (var i = 0; i < tiles.length; i++) {
-      tiles[i].classList.toggle("active", i === idx);
-      tiles[i].classList.toggle("live", i === idx && wantPlay && !audio.paused);
+  // Pick a usable station logo (https favicon) from directory results.
+  function pickLogo(list){
+    for(const item of (list||[])){
+      const f = item.favicon;
+      if(f && /^https:\/\//.test(f)) return f;
+    }
+    return null;
+  }
+  // Pull fresh, health-checked stream URLs for a station from the directory
+  // and put them ahead of the shipped ones. Returns true if anything new came in.
+  async function refreshUrls(st){
+    if(!st.rbSearch) return false;
+    try{
+      const list = await rbSearch(st.rbSearch, st.rbCountry, st.rbExact);
+      const filtered = filterStations(list, st);
+      const fresh = rankUrls(filtered.map(playableUrl).filter(Boolean), st);
+      const logo = pickLogo(filtered);
+      let touched = false;
+      if(logo && !st.logo){ st.logo = logo; touched = true; }
+      if(!fresh.length){ if(touched) save(); return false; }
+      const merged = [...new Set([...fresh, ...st.urls])];
+      const changed = !st.urls.length || merged[0] !== st.urls[0] || merged.length !== st.urls.length;
+      st.urls = merged.slice(0,6);
+      st.urlsTs = Date.now();
+      save();
+      return changed || touched;
+    }catch(e){ logError('refresh failed', e); return false; }
+  }
+  function playableUrl(item){
+    const u = item.url_resolved || item.url || '';
+    if(location.protocol === 'https:' && u.startsWith('http:')) return null; // mixed content would be blocked
+    const canHls = player.canPlayType('application/vnd.apple.mpegurl') !== '';
+    if(u.includes('.m3u8') && !canHls) return null; // plain <audio> can't do HLS on Chrome/Android
+    return u;
+  }
+  async function resolveStation(st){
+    if(st.urls.length || !st.rbSearch) return;
+    setStatus('buffering','Finding stream…');
+    try{
+      const list = await rbSearch(st.rbSearch, st.rbCountry);
+      const filtered = filterStations(list, st);
+      const urls = rankUrls(filtered.map(playableUrl).filter(Boolean), st);
+      const logo = pickLogo(filtered);
+      if(logo && !st.logo) st.logo = logo;
+      if(urls.length){ st.urls = urls.slice(0,4); save(); }
+      else setStatus('error','No stream found — use Search in settings');
+    }catch(e){
+      setStatus('error','Directory unreachable — check connection');
     }
   }
 
-  function setNowPlaying(st) {
-    els.nowName.textContent = st ? st.name : "\u2014";
-    if (!("mediaSession" in navigator) || !st) return;
-    try {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: st.name,
-        artist: st.location || "myDABradio",
-        album: "myDABradio",
-        artwork: [
-          { src: "icon-192.png", sizes: "192x192", type: "image/png" },
-          { src: "icon-512.png", sizes: "512x512", type: "image/png" }
-        ]
-      });
-    } catch (e) {}
+  /* ---------------- playback ---------------- */
+  function streamUrl(st){
+    let u = st.urls[urlIdx];
+    if(!u) return null;
+    // Bauer (Planet Rock / Absolute) streams require the parameters their own
+    // web player sends, including a fresh epoch key on every connection.
+    if(/planetradio\.co\.uk|sharp-stream\.com|absoluteradio\.co\.uk/.test(u)){
+      u += (u.includes('?')?'&':'?') +
+        'direct=true&aw_0_1st.playerid=BMUK_html5&aw_0_1st.bauer_loggedin=false&aw_0_1st.skey=' + epoch();
+    }
+    return u;
   }
 
-  function selectStation(i) {
-    if (i < 0 || i >= stations.length) return;
-    idx = i;
-    localStorage.setItem("lastIndex", String(i));
-    setNowPlaying(stations[i]);
+  function setStatus(kind, text){
+    const d = DOM.statusDot;
+    d.className = kind==='live'?'live':kind==='buffering'?'buffering':kind==='error'?'error':'';
+    DOM.statusText.textContent = text;
+  }
+
+  function renderNow(){
+    const st = stations[current];
+    document.documentElement.style.setProperty('--accent', st.color || '#ff8a00');
+    DOM.stationBadge.textContent = (st.sub || 'LIVE') + ' · PRESET ' + (current+1);
+    DOM.stationName.textContent = st.name;
+    // now-playing logo: only show when we actually have an image (the big
+    // station name below already covers the no-logo case)
+    const np = DOM.npLogo;
+    np.innerHTML = '';
+    np.classList.remove('show');
+    if(st.logo){
+      const img = new Image();
+      img.alt = '';
+      img.onload = ()=> np.classList.add('show');
+      img.onerror = ()=>{ np.classList.remove('show'); np.innerHTML=''; };
+      img.src = st.logo;
+      np.appendChild(img);
+    }
+    document.querySelectorAll('.preset').forEach((b,i)=>{
+      const on = i===current;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      // Steering-wheel skips can land on a tile that's scrolled out of view —
+      // bring it back so the highlighted preset is always on screen.
+      if(on && b.scrollIntoView) b.scrollIntoView({block:'nearest'});
+    });
+    updateMediaSession();
+  }
+
+  async function tune(i, autoplay = true){
+    const seq = ++tuneSeq;  // rapid skips: only the NEWEST tune may act after an await
+    if(typeof autoTuning !== 'undefined' && !autoTuning) returnTo = null; // a manual change wins over auto-return
+    current = (i + stations.length) % stations.length;
+    urlIdx = 0;
+    reconnectDelay = RECONNECT_MIN;     // fresh station → fresh backoff
+    silentStalls = 0;
+    clearRecovery();
+    if(typeof autoTuning === 'undefined' || !autoTuning) store.set('drive-radio-last', stations[current].id);
+    stations[current]._refreshed = false;
+    setTrack('');
+    renderNow();
+    const st = stations[current];
+    // Stations Bauer blocks for direct access: get a working relay from the
+    // directory before the first play, not after a failure.
+    if(!st.urls.length && st.rbSearch){
+      setStatus('buffering','Finding a working stream…');
+      await refreshUrls(st);
+      // Steering-wheel taps come fast: if the user skipped again while we
+      // were fetching, this stale tune must NOT continue — its play() would
+      // land on top of the newer station's load and kill the audio.
+      if(seq !== tuneSeq) return;
+    }
+    // append genre fallbacks (e.g. for stations the broadcaster blocks) once,
+    // so playback drops to them automatically if the real relays don't answer
+    if(st.fallbackUrls && st.fallbackUrls.length){
+      const playable = st.fallbackUrls.filter(u=>playableUrl({url:u}));
+      st.urls = [...new Set([...st.urls, ...playable])];
+    }
+    if(autoplay) play(); else setStatus('', needsTap ? 'Tap anywhere to start' : 'Tap play to start');
+  }
+
+  function play(){
+    const st = stations[current];
+    const u = streamUrl(st);
+    if(!u){ setStatus('error','No stream URL — add one in settings'); return; }
+    wantPlaying = true;
+    clearNeedsTap();
+    const seq = ++playSeq;
+    setStatus('buffering','Connecting…');
+    player.src = u;
+    player.load();
+    player.play().catch(err=>{
+      if(seq !== playSeq) return;   // a newer play() has taken over
+      // Launch autoplay blocked: iOS won't start audio until the screen has
+      // been touched once. Retrying can't succeed, so say so plainly and let
+      // one tap ANYWHERE start the radio — no hunting for the button.
+      if(!everPlayed && err && err.name === 'NotAllowedError'){ waitForTap(); return; }
+      // Otherwise another app (a phone call, Siri) holds audio focus right
+      // now. Keep retrying — the poller succeeds the moment the OS hands
+      // audio back.
+      if(wantPlaying) armResumePoll();
+    });
+    showPlaying(true);
+    startMeta();
+    armBufferWatch();   // if audio never arrives, recover instead of hanging
+    lastProgressAt = Date.now();
+    syncWakeLock();
+  }
+  function clearNeedsTap(){
+    if(!needsTap) return;
+    needsTap = false;
+    document.body.classList.remove('needs-tap');
+  }
+  function waitForTap(){
+    wantPlaying = false;
+    clearRecovery();
+    stopResumePoll();
+    stopMeta();
+    player.removeAttribute('src'); player.load();   // don't pull data for audio we can't play yet
+    showPlaying(false);
+    needsTap = true;
+    document.body.classList.add('needs-tap');
+    setStatus('', 'Tap anywhere to start');
+    syncWakeLock();
+  }
+  // While waiting for that first tap, a touch on any empty part of the screen
+  // starts the radio. Buttons and the settings sheet keep their own behaviour
+  // (the play button and presets start playback themselves).
+  document.addEventListener('click', e=>{
+    if(!needsTap) return;
+    if(e.target.closest && e.target.closest('button,input,#sheet')) return;
     play();
+  });
+  function stop(){
+    wantPlaying = false;
+    clearRecovery();
+    stopResumePoll();
+    player.pause();
+    player.removeAttribute('src'); player.load(); // drop the live buffer so resume is live, not stale
+    setStatus('', 'Paused');
+    showPlaying(false);
+    stopMeta();
+    syncWakeLock();
+  }
+  function toggle(){ wantPlaying ? stop() : play(); }
+
+  function showPlaying(on){
+    $('playIcon').style.display = on?'none':'';
+    $('pauseIcon').style.display = on?'':'none';
+    if('mediaSession' in navigator) navigator.mediaSession.playbackState = on?'playing':'paused';
   }
 
-  function play() {
-    var st = stations[idx];
-    if (!st) return;
-    if (!st.streamUrl) {
-      wantPlay = false;
-      setStatus("No stream set for this station", "warn");
-      setPlayIcon(false);
-      highlight();
+  /* ---------------- resilient recovery (tunnels, dead zones, outages) ----------------
+     A stream can drop for lots of reasons in a moving car. Rather than parking
+     on an error, we walk the known URLs, refresh from the directory once, then
+     keep retrying with exponential backoff — and reconnect instantly the moment
+     the network comes back. A watchdog covers the "connected but no audio" case
+     where the element silently buffers forever. */
+  const RECONNECT_MIN = CONFIG.RECONNECT_MIN, RECONNECT_MAX = CONFIG.RECONNECT_MAX, BUFFER_TIMEOUT = CONFIG.BUFFER_TIMEOUT;
+  let reconnectTimer = null, bufferWatch = null, reconnectDelay = RECONNECT_MIN;
+
+  function clearRecovery(){
+    if(reconnectTimer){ clearTimeout(reconnectTimer); reconnectTimer = null; }
+    if(bufferWatch){ clearTimeout(bufferWatch); bufferWatch = null; }
+  }
+  function armBufferWatch(){
+    if(bufferWatch) clearTimeout(bufferWatch);
+    bufferWatch = setTimeout(()=>{ bufferWatch = null; if(wantPlaying) handleFailure(); }, BUFFER_TIMEOUT);
+  }
+  function scheduleReconnect(){
+    if(!wantPlaying || reconnectTimer) return;
+    setStatus('buffering', navigator.onLine ? 'Reconnecting…' : 'Waiting for signal…');
+    reconnectTimer = setTimeout(()=>{
+      reconnectTimer = null;
+      if(!wantPlaying) return;
+      if(!navigator.onLine){ scheduleReconnect(); return; } // hold until signal returns
+      urlIdx = 0;
+      stations[current]._refreshed = false;
+      play();
+    }, reconnectDelay);
+    reconnectDelay = Math.min(Math.round(reconnectDelay * 1.8), RECONNECT_MAX);
+  }
+  async function handleFailure(){
+    if(!wantPlaying) return;
+    const seq = tuneSeq;                                            // remember which station this failure belongs to
+    const st = stations[current];
+    if(urlIdx < st.urls.length - 1){ urlIdx++; play(); return; }   // try the next known relay
+    if(st.rbSearch && !st._refreshed){                              // ask the directory for fresh ones, once
+      st._refreshed = true;
+      setStatus('buffering','Refreshing stream sources…');
+      const ok = await refreshUrls(st);
+      if(seq !== tuneSeq) return;                                   // user skipped mid-refresh — the new tune owns playback now
+      if(ok){ urlIdx = 0; play(); return; }
+    }
+    scheduleReconnect();                                           // keep trying with backoff
+  }
+
+  player.addEventListener('playing', ()=>{
+    everPlayed = true;
+    lastProgressAt = Date.now();
+    setStatus('live','Live');
+    clearRecovery();
+    reconnectDelay = RECONNECT_MIN;   // healthy again → reset backoff
+  });
+
+  /* Silent-stall watchdog. Pulling off the drive, the phone hops from home
+     Wi-Fi to mobile data; between masts it hops again. The old connection
+     dies but the <audio> element often still reports "playing" and fires no
+     event at all — the radio just goes quiet until you poke it. So check the
+     one thing that can't lie: is the playback clock still moving? If it has
+     sat still for SILENT_STALL_MS with no other recovery in progress,
+     reconnect the same stream; if that stalls again straight away, hand over
+     to the normal failure path (next relay, directory refresh, backoff). */
+  let lastT = 0, lastProgressAt = Date.now(), silentStalls = 0, lastStallAt = 0;
+  setInterval(()=>{
+    const now = Date.now();
+    if(!wantPlaying || player.paused || reconnectTimer || bufferWatch || !navigator.onLine){
+      lastProgressAt = now;           // not our case — those paths have their own handling
       return;
     }
-    wantPlay = true;
-    retried = false;
-    setStatus("Connecting\u2026", "buffer");
-    if (audio.src !== st.streamUrl) audio.src = st.streamUrl;
-    var p = audio.play();
-    if (p && p.catch) p.catch(function () { setStatus("Tap play to start", null); });
-    setPlayIcon(true);
-    requestWakeLock();
-  }
-
-  function stop() {
-    wantPlay = false;
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
-    setPlayIcon(false);
-    setStatus(idx >= 0 ? "Paused" : "Tap a station", null);
-    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
-    highlight();
-    releaseWakeLock();
-  }
-
-  function togglePlay() {
-    if (idx < 0) { selectStation(0); return; }
-    if (wantPlay && !audio.paused) stop();
+    const t = player.currentTime;
+    if(t !== lastT){ lastT = t; lastProgressAt = now; return; }
+    if(now - lastProgressAt < CONFIG.SILENT_STALL_MS) return;
+    lastProgressAt = now;
+    if(now - lastStallAt > 120000) silentStalls = 0;   // an old stall doesn't count against this one
+    lastStallAt = now;
+    if(++silentStalls >= 2){ silentStalls = 0; handleFailure(); }
     else play();
-  }
+  }, 4000);
+  player.addEventListener('waiting', ()=>{ if(wantPlaying){ setStatus('buffering','Buffering…'); armBufferWatch(); } });
+  player.addEventListener('stalled', ()=>{ if(wantPlaying){ setStatus('buffering','Buffering…'); armBufferWatch(); } });
+  player.addEventListener('error', ()=>{ if(wantPlaying) handleFailure(); });
 
-  function step(delta) {
-    if (!stations.length) return;
-    idx = (idx + delta + stations.length) % stations.length;
-    localStorage.setItem("lastIndex", String(idx));
-    setNowPlaying(stations[idx]);
+  // The moment the device regains connectivity, reconnect immediately instead
+  // of waiting out the backoff — this is the classic "out of the tunnel" case.
+  window.addEventListener('online', ()=>{
+    if(!wantPlaying) return;
+    clearRecovery();
+    reconnectDelay = RECONNECT_MIN;
+    urlIdx = 0;
+    stations[current]._refreshed = false;
     play();
-  }
-
-  function setPlayIcon(isPlaying) {
-    els.playIcon.firstElementChild.setAttribute("d", isPlaying ? STOP_PATH : PLAY_PATH);
-    els.play.setAttribute("aria-label", isPlaying ? "Stop" : "Play");
-  }
-
-  audio.addEventListener("playing", function () {
-    setStatus("Live", "live");
-    setPlayIcon(true);
-    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
-    highlight();
   });
-  audio.addEventListener("waiting", function () { if (wantPlay) setStatus("Buffering\u2026", "buffer"); });
-  audio.addEventListener("pause", function () {
-    if (wantPlay) {
-      setStatus("Paused \u2014 interrupted", null);
-      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+  window.addEventListener('offline', ()=>{
+    if(wantPlaying) setStatus('buffering','Waiting for signal…');
+  });
+
+  /* ---------------- now playing track metadata ----------------
+     Two sources, best-effort:
+     1. Bauer "now playing" API (Planet Rock and other UK Bauer stations)
+     2. Icecast status-json.xsl on the stream's own server (Sanef, many others)
+     The track is shown on screen AND pushed to the car display via Media Session. */
+  let metaTimer = null;
+  let lastTrack = '';
+  function startMeta(){ stopMeta(false); pollMeta(); metaTimer = setInterval(pollMeta, CONFIG.META_POLL_MS); }
+  function stopMeta(clear = true){
+    if(metaTimer){ clearInterval(metaTimer); metaTimer = null; }
+    if(clear) setTrack('');
+  }
+  function setTrack(t){
+    t = (t||'').trim();
+    if(t === lastTrack) return;
+    lastTrack = t;
+    DOM.trackName.textContent = t;
+    updateMediaSession();
+  }
+
+  async function pollMeta(){
+    if(!wantPlaying || document.hidden) return;   // no network work while screen is off / app backgrounded
+    const st = stations[current];
+    let track = '';
+    if(st.bauerCodes && st.bauerCodes.length){
+      track = await bauerNowPlaying(st);
     }
-    highlight();
-  });
-  audio.addEventListener("stalled", function () { if (wantPlay) reconnect("Reconnecting\u2026"); });
-  audio.addEventListener("error", function () { if (wantPlay) reconnect("Stream error \u2014 retrying"); });
-
-  function reconnect(msg) {
-    if (retried) { setStatus("Stream unavailable \u2014 try another", "warn"); return; }
-    retried = true;
-    setStatus(msg, "buffer");
-    setTimeout(function () {
-      if (!wantPlay) return;
-      var st = stations[idx];
-      if (!st || !st.streamUrl) return;
-      audio.src = st.streamUrl + (st.streamUrl.indexOf("?") > -1 ? "&" : "?") + "_r=" + Date.now();
-      var p = audio.play();
-      if (p && p.catch) p.catch(function () {});
-    }, 2000);
+    if(!track && st.urls[urlIdx]){
+      track = await icecastNowPlaying(st.urls[urlIdx]);
+    }
+    setTrack(track);
   }
 
-  if ("mediaSession" in navigator) {
-    var set = function (a, fn) { try { navigator.mediaSession.setActionHandler(a, fn); } catch (e) {} };
-    set("play", function () { if (idx < 0) selectStation(0); else play(); });
-    set("pause", stop);
-    set("stop", stop);
-    set("nexttrack", function () { step(1); });
-    set("previoustrack", function () { step(-1); });
+  async function bauerNowPlaying(st){
+    for(const code of st.bauerCodes){
+      try{
+        const r = await fetch('https://listenapi.planetradio.co.uk/api9.2/nowplaying/' + code, {cache:'no-store'});
+        if(!r.ok) continue;
+        const j = await r.json();
+        const it = Array.isArray(j) ? j[0] : j;
+        if(!it) continue;
+        const title  = it.TrackTitle || it.nowPlayingTrack || it.title || '';
+        const artist = it.TrackArtist || it.nowPlayingArtist || it.artist || '';
+        const out = [artist, title].filter(Boolean).join(' — ');
+        if(out){ st.bauerCodes = [code]; return out; } // lock onto the code that works
+      }catch(e){ logError('ignored exception', e); }
+    }
+    return '';
   }
 
-  async function requestWakeLock() {
-    if (!("wakeLock" in navigator)) return;
-    try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+  async function icecastNowPlaying(streamUrl){
+    try{
+      const u = new URL(streamUrl);
+      const r = await fetch(u.origin + '/status-json.xsl', {cache:'no-store'});
+      if(!r.ok) return '';
+      const j = await r.json();
+      let srcs = j.icestats && j.icestats.source;
+      if(!srcs) return '';
+      if(!Array.isArray(srcs)) srcs = [srcs];
+      const mount = u.pathname;
+      const m = srcs.find(s => (s.listenurl||'').endsWith(mount)) || srcs[0];
+      if(!m) return '';
+      const t = m.title || m.yp_currently_playing || '';
+      return (typeof t === 'string') ? t : '';
+    }catch(e){ logError('icecast metadata unavailable', e); return ''; } // server has no status endpoint or no CORS — fine
   }
-  function releaseWakeLock() {
-    if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+
+  /* ---------------- Media Session: steering wheel / CarPlay / Android Auto ---------------- */
+  function updateMediaSession(){
+    if(!('mediaSession' in navigator)) return;
+    const st = stations[current];
+    // Prefer the station's real logo for the car display; fall back to a
+    // generated tile so there's always artwork.
+    const artwork = st.logo
+      ? [{src: st.logo, sizes:'512x512'}, {src: svgArtwork(st), sizes:'512x512', type:'image/svg+xml'}]
+      : [{src: svgArtwork(st), sizes:'512x512', type:'image/svg+xml'}];
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: lastTrack || st.name,                 // song on the car display when known
+      artist: lastTrack ? st.name : (st.sub || 'Live radio'),
+      album: 'Drive Radio',
+      artwork
+    });
+    try{
+      navigator.mediaSession.setActionHandler('play', ()=>play());
+      navigator.mediaSession.setActionHandler('pause', ()=>stop());
+      navigator.mediaSession.setActionHandler('stop', ()=>stop());
+      navigator.mediaSession.setActionHandler('previoustrack', ()=>tune(current-1));
+      navigator.mediaSession.setActionHandler('nexttrack', ()=>tune(current+1));
+      navigator.mediaSession.setActionHandler('seekbackward', ()=>tune(current-1));
+      navigator.mediaSession.setActionHandler('seekforward', ()=>tune(current+1));
+    }catch(e){ logError('ignored exception', e); }
   }
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible" && wantPlay && !wakeLock) requestWakeLock();
-  });
+  function svgArtwork(st){
+    const name = (st.name||'').slice(0,10).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">'
+      + '<rect width="512" height="512" rx="64" fill="' + (st.color||'#ff8a00') + '"/>'
+      + '<text x="50%" y="54%" font-family="Arial,Helvetica,sans-serif" font-size="84" font-weight="800" fill="#0b0c10" text-anchor="middle">' + name + '</text></svg>';
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
 
-  els.play.addEventListener("click", togglePlay);
-  els.prev.addEventListener("click", function () { step(-1); });
-  els.next.addEventListener("click", function () { step(1); });
+  /* ---------------- UI ---------------- */
+  // A logo tile that gracefully degrades to a coloured letter if the station
+  // has no favicon, or if the favicon URL is dead/broken.
+  function avatarEl(st){
+    const wrap = document.createElement('div');
+    wrap.className = 'avatar';
+    wrap.style.background = st.color || '#555';
+    const letter = (st.name || '?').trim().charAt(0).toUpperCase() || '?';
+    wrap.textContent = letter;
+    if(st.logo){
+      const img = new Image();
+      img.alt = '';
+      img.onload = ()=>{ wrap.textContent = ''; wrap.style.background = '#fff'; wrap.appendChild(img); };
+      img.onerror = ()=>{ /* keep the coloured letter */ };
+      img.src = st.logo;
+    }
+    return wrap;
+  }
 
-  var deferredPrompt = null;
-  window.addEventListener("beforeinstallprompt", function (e) {
-    e.preventDefault(); deferredPrompt = e; els.install.style.display = "block";
-  });
-  els.install.addEventListener("click", function () {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt(); deferredPrompt = null; els.install.style.display = "none";
-  });
-
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").catch(function () {});
+  function renderPresets(){
+    const box = $('presets'); box.innerHTML='';
+    stations.forEach((st,i)=>{
+      const b = document.createElement('button');
+      b.className = 'preset' + (i===current?' active':'');
+      b.style.setProperty('--pc', st.color || '#888');
+      b.appendChild(avatarEl(st));
+      const meta = document.createElement('div');
+      meta.className = 'pmeta';
+      meta.innerHTML = '<div class="pname"></div><div class="pfreq"></div>';
+      meta.querySelector('.pname').textContent = st.name;
+      meta.querySelector('.pfreq').textContent = st.sub || 'Live stream';
+      b.appendChild(meta);
+      b.onclick = ()=>tune(i);
+      box.appendChild(b);
     });
   }
 
-  function init() {
-    stations = STATIONS.filter(function (s) { return s && s.name; });
-    render();
-    var last = parseInt(localStorage.getItem("lastIndex"), 10);
-    if (!isNaN(last) && last >= 0 && last < stations.length) {
-      idx = last; highlight(); setNowPlaying(stations[idx]);
-      setStatus("Tap play to start", null);
+  function renderStationList(){
+    const box = $('stationList'); box.innerHTML='';
+    stations.forEach((st,i)=>{
+      const row = document.createElement('div');
+      row.className='stItem';
+      row.appendChild(avatarEl(st));
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.innerHTML = '<div class="sname"></div><div class="ssub"></div>';
+      meta.querySelector('.sname').textContent = (i+1)+'. '+st.name;
+      meta.querySelector('.ssub').textContent = st.urls[0] || '(stream found automatically)';
+      row.appendChild(meta);
+      const up = document.createElement('button');
+      up.className = 'miniBtn up'; up.innerHTML = '&#8593;';
+      up.onclick = ()=>{
+        if(i===0) return;
+        const curId = stations[current].id;
+        const t = stations[i-1]; stations[i-1]=stations[i]; stations[i]=t;
+        current = Math.max(0, stations.findIndex(s=>s.id===curId));   // keep pointing at the station that's playing
+        save(); refreshUI();
+      };
+      const del = document.createElement('button');
+      del.className = 'miniBtn danger del'; del.textContent = 'Remove';
+      del.onclick = ()=>{
+        if(stations.length<=1) return;
+        const curId = stations[current].id;
+        stations.splice(i,1);
+        const keep = stations.findIndex(s=>s.id===curId);
+        save();
+        if(keep >= 0){ current = keep; refreshUI(); }
+        else{
+          // removed the station that was on — move to its neighbour rather
+          // than leave the old audio playing under a different name
+          renderPresets(); renderStationList();
+          tune(Math.min(i, stations.length-1), wantPlaying);
+        }
+      };
+      row.appendChild(up); row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  function refreshUI(){
+    renderPresets();
+    renderStationList();
+    renderNow();
+  }
+  $('playBtn').onclick = toggle;
+  $('prevBtn').onclick = ()=>tune(current-1);
+  $('nextBtn').onclick = ()=>tune(current+1);
+  $('gear').onclick = ()=>{ renderStationList(); $('sheet').classList.add('open'); };
+  $('closeSheet').onclick = ()=>{ $('sheet').classList.remove('open'); renderPresets(); renderNow(); };
+
+  $('searchBtn').onclick = doSearch;
+  $('q').addEventListener('keydown', e=>{ if(e.key==='Enter') doSearch(); });
+  async function doSearch(){
+    const q = $('q').value.trim();
+    if(!q) return;
+    const box = $('results');
+    box.innerHTML = '<div class="result"><div class="meta"><div class="rname">Searching…</div></div></div>';
+    try{
+      const list = await rbSearch(q);
+      box.innerHTML='';
+      if(!list.length){ box.innerHTML='<div class="result"><div class="meta"><div class="rname">No results</div></div></div>'; return; }
+      list.forEach(item=>{
+        const u = playableUrl(item);
+        const logo = (item.favicon && /^https:\/\//.test(item.favicon)) ? item.favicon : undefined;
+        const row = document.createElement('div');
+        row.className='result';
+        row.appendChild(avatarEl({name:item.name, color:randColor(), logo}));
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerHTML = '<div class="rname"></div><div class="rsub"></div>';
+        meta.querySelector('.rname').textContent = item.name;
+        meta.querySelector('.rsub').textContent = [item.country, item.codec, item.bitrate? item.bitrate+'kbps':''].filter(Boolean).join(' · ');
+        row.appendChild(meta);
+        const btn = document.createElement('button');
+        btn.className = 'miniBtn';
+        btn.textContent = 'Add';
+        if(!u){ btn.disabled = true; btn.textContent='Not playable'; btn.style.opacity=.5; }
+        else btn.onclick = ()=>{
+          stations.push({ id:'c'+Date.now(), name:item.name.trim(), sub:item.country||'Live stream',
+            color:randColor(), urls:[u], logo });
+          save(); renderStationList(); btn.textContent='Added ✓'; btn.disabled=true;
+        };
+        row.appendChild(btn);
+        box.appendChild(row);
+      });
+    }catch(e){
+      box.innerHTML = '<div class="result"><div class="meta"><div class="rname">Directory unreachable — check connection</div></div></div>';
     }
   }
-  init();
+
+  $('addManual').onclick = ()=>{
+    const name = $('mName').value.trim() || 'Custom station';
+    const url = $('mUrl').value.trim();
+    if(!/^https?:\/\//.test(url)) return;
+    stations.push({id:'m'+Date.now(), name, sub:'Custom', color:randColor(), urls:[url]});
+    $('mName').value=''; $('mUrl').value='';
+    save(); renderStationList();
+  };
+
+  function randColor(){
+    const c = ['#ff8a00','#e23b3b','#9b30d9','#2bb3ff','#34d069','#ffd23b','#ff5fa2'];
+    return c[Math.floor(Math.random()*c.length)];
+  }
+
+  /* ---------------- swipe the now-playing area to change station ----------------
+     The whole top half of the screen becomes a next/previous control, so a
+     station change needs no aim at all: swipe left for the next preset,
+     right for the previous one. Mostly-vertical or slow drags are ignored. */
+  (()=>{
+    const el = $('nowPlaying');
+    let sx = 0, sy = 0, t0 = 0, tracking = false;
+    el.addEventListener('touchstart', e=>{
+      if(e.touches.length !== 1){ tracking = false; return; }
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; t0 = Date.now(); tracking = true;
+    }, {passive:true});
+    el.addEventListener('touchcancel', ()=>{ tracking = false; }, {passive:true});
+    el.addEventListener('touchend', e=>{
+      if(!tracking) return;
+      tracking = false;
+      const c = e.changedTouches[0];
+      const dx = c.clientX - sx, dy = c.clientY - sy;
+      if(Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - t0 > 800) return;
+      tune(current + (dx < 0 ? 1 : -1));
+    }, {passive:true});
+  })();
+
+  /* ---------------- keep the screen on while playing ----------------
+     A phone on a dash mount dims and locks after 30 seconds, which puts the
+     presets behind a passcode. Hold a screen wake lock for as long as a
+     station is playing; let it go on pause so a parked phone still sleeps.
+     The OS drops the lock whenever the app is hidden, so it's re-taken each
+     time the app comes back to the front. */
+  const canWake = 'wakeLock' in navigator;
+  let keepAwake = true, wakeLock = null, wakePending = false;
+  async function syncWakeLock(){
+    if(!canWake || wakePending) return;
+    const want = () => keepAwake && wantPlaying && document.visibilityState === 'visible';
+    wakePending = true;
+    try{
+      if(want() && !wakeLock){
+        const lock = await navigator.wakeLock.request('screen');
+        wakeLock = lock;
+        lock.addEventListener('release', ()=>{ if(wakeLock === lock) wakeLock = null; });
+      }
+      if(!want() && wakeLock){ const l = wakeLock; wakeLock = null; await l.release(); }
+    }catch(e){ logError('wake lock', e); }   // refused (e.g. Low Power Mode) — carry on without it
+    wakePending = false;
+  }
+  function paintToggle(b, on){
+    b.textContent = on ? 'On' : 'Off';
+    b.style.background = on ? 'var(--accent)' : '';
+    b.style.color = on ? '#0b0c10' : '';
+  }
+  function renderAwakeToggle(){
+    const b = $('awakeToggle');
+    if(!canWake){
+      b.textContent = 'Off'; b.disabled = true;
+      $('awakeStatus').textContent = 'Not available in this browser — update iOS, or set Auto-Lock to Never while driving.';
+      return;
+    }
+    paintToggle(b, keepAwake);
+  }
+  $('awakeToggle').onclick = ()=>{
+    keepAwake = !keepAwake;
+    store.set('drive-radio-awake', keepAwake ? '1' : '0');
+    renderAwakeToggle(); syncWakeLock();
+  };
+  document.addEventListener('visibilitychange', syncWakeLock);
+
+  /* ---------------- motorway geofence auto-tune (Sanef + Isoradio) ----------------
+     Simplified corridors of two motorway radio networks as [lat,lon]
+     polylines: the Sanef/SAPN autoroutes in France (→ Sanef 107.7) and the
+     main Italian autostrade (→ Rai Isoradio, which covers the whole network
+     on one frequency). If a GPS fix lands within ENTER_KM of any corridor
+     (twice in a row, to ignore GPS jitter), the radio auto-tunes to that
+     network's station — for Sanef, the Île-de-France stream near Paris and
+     Régions elsewhere. Leaving the corridor by EXIT_KM (twice in a row)
+     returns to the previous station. */
+  const SANEF_ROUTES = {
+    'A1' :[[48.97,2.49],[49.12,2.56],[49.33,2.70],[49.55,2.75],[49.70,2.77],[49.86,2.80],[50.10,2.80],[50.28,2.78],[50.45,2.95],[50.57,3.07]],
+    'A2' :[[49.98,2.93],[50.12,3.10],[50.25,3.30],[50.35,3.48],[50.40,3.60]],
+    'A4' :[[48.84,2.58],[48.87,2.80],[48.95,3.10],[49.05,3.40],[49.15,3.70],[49.25,3.98],[49.20,4.35],[49.10,4.90],[49.13,5.40],[49.10,5.80],[49.06,6.20],[48.95,6.70],[48.80,7.10],[48.65,7.45]],
+    'A13':[[48.92,2.18],[48.95,1.90],[49.00,1.60],[49.20,1.20],[49.32,1.02],[49.30,0.60],[49.25,0.30],[49.18,-0.25]],
+    'A14':[[48.90,2.22],[48.95,2.12],[49.00,2.04]],
+    'A16':[[49.10,2.22],[49.30,2.20],[49.55,2.10],[49.90,2.20],[50.10,1.85],[50.35,1.70],[50.55,1.62],[50.80,1.70],[50.95,2.10],[51.02,2.35]],
+    'A26':[[50.92,1.92],[50.70,2.25],[50.50,2.55],[50.28,2.85],[50.05,3.05],[49.85,3.25],[49.65,3.50],[49.45,3.75],[49.28,3.98],[49.05,4.20],[48.90,4.35],[48.65,4.30],[48.40,4.15]],
+    'A29':[[49.52,0.25],[49.55,0.60],[49.62,1.00],[49.70,1.40],[49.80,1.80],[49.88,2.20],[49.85,2.60],[49.85,3.00],[49.85,3.25]]
+  };
+  const PARIS = [48.8566, 2.3522];
+
+  // Main Italian autostrade, simplified. Isoradio broadcasts the same
+  // programme nationwide, so unlike Sanef there's no per-region stream to
+  // pick — any corridor hit tunes the single Isoradio preset. Coverage:
+  // the France→Italy entry routes (A10 coast, A32 Fréjus, A5 Mont Blanc),
+  // the northern spine (A4, A7), the Milan–Naples A1, the Ligurian/Tyrrhenian
+  // A12, the Adriatic A14 and the Brenner A22.
+  const ISORADIO_ROUTES = {
+    'A1' :[[45.38,9.30],[45.05,9.68],[44.85,10.05],[44.76,10.32],[44.66,10.65],[44.60,10.92],[44.51,11.28],[44.40,11.28],[44.20,11.22],[44.00,11.23],[43.83,11.16],[43.77,11.17],[43.72,11.22],[43.66,11.34],[43.62,11.47],[43.52,11.62],[43.42,11.82],[43.20,11.95],[43.02,11.95],[42.85,12.05],[42.72,12.12],[42.55,12.30],[42.46,12.40],[42.28,12.52],[42.10,12.62],[41.94,12.65],[41.82,12.80],[41.72,12.95],[41.62,13.32],[41.48,13.65],[41.42,13.85],[41.28,14.05],[41.10,14.25],[40.92,14.30]],
+    'A4' :[[45.10,7.72],[45.24,7.97],[45.36,8.18],[45.45,8.62],[45.48,8.90],[45.52,9.12],[45.57,9.35],[45.68,9.63],[45.57,9.98],[45.52,10.18],[45.46,10.55],[45.41,10.83],[45.39,10.98],[45.40,11.24],[45.51,11.50],[45.44,11.85],[45.48,12.15],[45.63,12.58],[45.77,12.83],[45.90,13.32],[45.80,13.55],[45.68,13.75]],
+    'A5' :[[45.14,7.77],[45.32,7.86],[45.47,7.88],[45.60,7.80],[45.67,7.69],[45.73,7.42],[45.74,7.20],[45.80,6.97]],
+    'A32':[[45.07,7.58],[45.10,7.40],[45.12,7.24],[45.14,7.05],[45.07,6.88],[45.08,6.70]],
+    'A10':[[43.79,7.57],[43.82,7.78],[43.90,8.02],[43.96,8.15],[44.06,8.22],[44.18,8.33],[44.30,8.45],[44.37,8.58],[44.40,8.70],[44.42,8.88]],
+    'A7' :[[44.45,8.92],[44.57,8.95],[44.72,8.86],[44.90,8.87],[45.10,8.95],[45.25,9.02],[45.38,9.13]],
+    'A12':[[44.40,9.02],[44.35,9.16],[44.32,9.32],[44.27,9.42],[44.20,9.65],[44.13,9.85],[44.07,10.00],[44.03,10.13],[43.88,10.26],[43.72,10.38],[43.53,10.35],[43.40,10.45]],
+    'A14':[[44.49,11.40],[44.36,11.72],[44.22,12.06],[44.13,12.28],[44.06,12.53],[43.96,12.73],[43.88,12.92],[43.70,13.20],[43.55,13.45],[43.43,13.62],[43.28,13.72],[43.18,13.80],[42.93,13.88],[42.75,13.97],[42.52,14.15],[42.35,14.38],[42.12,14.70],[41.98,15.00],[41.70,15.38],[41.50,15.55],[41.30,15.90],[41.25,16.30],[41.10,16.75]],
+    'A22':[[44.63,10.94],[44.90,10.90],[45.14,10.80],[45.38,10.92],[45.55,10.78],[45.75,10.95],[45.88,11.02],[46.06,11.10],[46.19,11.13],[46.45,11.30],[46.52,11.35],[46.64,11.57],[46.70,11.63],[46.79,11.60],[46.90,11.43],[47.00,11.50]]
+  };
+
+  // Each network: its corridors, how to recognise its own station (so a
+  // manual change isn't fought), and which preset to tune when entered.
+  const NETWORKS = {
+    sanef: {
+      label: 'Sanef 107.7',
+      routes: SANEF_ROUTES,
+      match: s => /sanef/i.test(s.name||''),
+      stationIndex: (lat,lon) => sanefStationIndex(lat,lon)
+    },
+    isoradio: {
+      label: 'Rai Isoradio',
+      routes: ISORADIO_ROUTES,
+      match: s => s.id==='isoradio' || /isoradio/i.test(s.name||''),
+      stationIndex: () => stations.findIndex(s => s.id==='isoradio' || /isoradio/i.test(s.name||''))
+    }
+  };
+
+  const ENTER_KM = 3, EXIT_KM = 7;
+
+  let geoAuto = false;     // user setting
+  let geoWatch = null;     // watchPosition id
+  let onNet = null;        // network key ('sanef' | 'isoradio') we're inside, or null
+  let insideHits = 0, outsideHits = 0;
+  let returnTo = null;     // station id to restore on exit
+  let autoTuning = false;  // true while the app (not the user) changes station
+  let lastFix = null;
+
+  function haversineKm(lat1,lon1,lat2,lon2){
+    const R=6371, dLat=(lat2-lat1)*Math.PI/180, dLon=(lon2-lon1)*Math.PI/180;
+    const a=Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+    return 2*R*Math.asin(Math.sqrt(a));
+  }
+  // distance (km) from point to segment a-b using a local flat projection
+  function segKm(plat,plon,a,b){
+    const k=Math.cos(plat*Math.PI/180);
+    const x=plon*k, y=plat;
+    const x1=a[1]*k, y1=a[0], x2=b[1]*k, y2=b[0];
+    const dx=x2-x1, dy=y2-y1;
+    let t=(dx||dy) ? ((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy) : 0;
+    t=Math.max(0,Math.min(1,t));
+    return Math.hypot(x-(x1+t*dx), y-(y1+t*dy))*111.32;
+  }
+  function nearestRoute(lat,lon,onlyNet){
+    let best={km:Infinity, route:null, net:null};
+    for(const [net,cfg] of Object.entries(NETWORKS)){
+      if(onlyNet && net!==onlyNet) continue;
+      for(const [route,pts] of Object.entries(cfg.routes)){
+        for(let i=0;i<pts.length-1;i++){
+          const a=pts[i], b=pts[i+1];
+          if(Math.abs(a[0]-lat)>1.2 && Math.abs(b[0]-lat)>1.2) continue;  // cheap prefilter
+          if(Math.abs(a[1]-lon)>1.8 && Math.abs(b[1]-lon)>1.8) continue;
+          const km=segKm(lat,lon,a,b);
+          if(km<best.km) best={km,route,net};
+        }
+      }
+    }
+    return best;
+  }
+  function sanefStationIndex(lat,lon){
+    const idf = haversineKm(lat,lon,PARIS[0],PARIS[1]) < 55;
+    let i = stations.findIndex(s=>s.id===(idf?'sanef-idf':'sanef-reg'));
+    if(i<0) i = stations.findIndex(s=>/sanef/i.test(s.name||''));
+    return i;
+  }
+
+  function geoTick(pos){
+    const lat=pos.coords.latitude, lon=pos.coords.longitude;
+    lastFix={lat,lon};
+    if(!onNet){
+      const n=nearestRoute(lat,lon);
+      if(n.km<=ENTER_KM){ insideHits++; outsideHits=0; if(insideHits>=2) enterNetwork(n.net,lat,lon,n.route); }
+      else insideHits=0;
+      renderGeoChip(n);
+    }else{
+      // exit hysteresis is measured against the network we're on, so a
+      // corridor of the OTHER country's network can never mask leaving
+      const n=nearestRoute(lat,lon,onNet);
+      if(n.km>=EXIT_KM){ outsideHits++; insideHits=0; if(outsideHits>=2) exitNetwork(); }
+      else outsideHits=0;
+      renderGeoChip(n);
+    }
+  }
+
+  function enterNetwork(net,lat,lon,route){
+    onNet=net;
+    const i=NETWORKS[net].stationIndex(lat,lon);
+    if(i<0 || i===current){ renderGeoChip({km:0,route,net}); return; }
+    returnTo = stations[current].id;
+    autoTuning=true; tune(i, wantPlaying); autoTuning=false;
+  }
+  function exitNetwork(){
+    const net=onNet; onNet=null;
+    // only auto-return if we're still on that network's own station —
+    // a manual change made inside the corridor wins over the auto-return
+    if(returnTo && net && NETWORKS[net].match(stations[current]||{})){
+      const i=stations.findIndex(s=>s.id===returnTo);
+      if(i>=0){ autoTuning=true; tune(i, wantPlaying); autoTuning=false; }
+    }
+    returnTo=null;
+    renderGeoChip(null);
+  }
+
+  // The live auto-tune status used to sit on the now-playing screen. It now
+  // renders into the Settings panel (next to the toggle), keeping the main
+  // view clean while the feature stays accessible in the config menu.
+  function renderGeoChip(n){
+    const c=$('geoStatus');
+    if(!c) return;
+    if(!geoAuto){ c.className=''; c.textContent=''; return; }
+    if(onNet){ c.className='on'; c.textContent='● On '+NETWORKS[onNet].label+(n&&n.route?' · '+n.route:''); }
+    else if(!lastFix){ c.className=''; c.textContent='○ Armed · waiting for GPS…'; }
+    else { c.className=''; c.textContent='○ Armed'; }
+  }
+
+  function startGeo(){
+    if(!('geolocation' in navigator)){
+      setStatus('error','Location not supported — Sanef auto unavailable');
+      geoAuto=false; renderGeoToggle(); return;
+    }
+    geoWatch = navigator.geolocation.watchPosition(geoTick, err=>{
+      setStatus('error', err.code===1 ? 'Location permission denied' : 'Waiting for GPS fix…');
+    }, {enableHighAccuracy:false, maximumAge:30000, timeout:25000});
+    renderGeoChip(null);
+  }
+  function stopGeo(){
+    if(geoWatch!=null){ navigator.geolocation.clearWatch(geoWatch); geoWatch=null; }
+    onNet=null; insideHits=outsideHits=0; returnTo=null; lastFix=null;
+    renderGeoChip(null);
+  }
+  function renderGeoToggle(){
+    const b=$('geoToggle');
+    b.textContent = geoAuto ? 'On' : 'Off';
+    b.style.background = geoAuto ? 'var(--accent)' : '';
+    b.style.color = geoAuto ? '#0b0c10' : '';
+  }
+  function saveGeoSetting(){
+    store.set('drive-radio-geo', geoAuto?'1':'0');
+  }
+  function loadGeoSetting(){
+    geoAuto = store.get('drive-radio-geo') === '1';
+  }
+  $('geoToggle').onclick = ()=>{
+    geoAuto=!geoAuto;
+    renderGeoToggle(); saveGeoSetting();
+    geoAuto ? startGeo() : stopGeo();
+  };
+
+  /* ---------------- interruption auto-resume (calls, Siri, nav prompts) ----------------
+     There's no Audio Focus API in the browser, so rather than trying to catch
+     the interruption itself, we watch for its *end* — the page returning to the
+     foreground — and reconcile intent with reality: if we still want audio but
+     the element is paused, reconnect. This covers incoming AND outgoing calls,
+     Siri, navigation voice prompts, and other apps taking audio focus, on both
+     iOS and Android, without depending on any single event firing.
+
+     The previous version called a bare player.play() on the stale buffer, which
+     silently stalled because the live connection had dropped during the call.
+     We now go through the app-level play(), which reconnects the stream from
+     scratch and arms the stall watchdog + reconnection fallback, so even a
+     failed first resume recovers on its own. */
+  function resumeIfNeeded(){
+    if(!wantPlaying) return;                              // user isn't asking for audio
+    if(document.visibilityState !== 'visible') return;   // still in the call / another app
+    if(!player.paused) return;                           // already playing — nothing to do
+    play();                                              // intent says play but we're paused → reconnect live
+  }
+
+  /* iOS gap the above doesn't cover: during a phone call the page often STAYS
+     visible (the call is just a banner/island), so NO visibilitychange or
+     focus event ever fires when the call ends — which is why playback never
+     resumed. What DOES fire, reliably and immediately, is 'pause' on the
+     <audio> element the moment the OS takes audio focus. So: on any pause we
+     didn't ask for, start polling — retry a full live reconnect every few
+     seconds until the OS gives audio back (play() finally succeeds) or the
+     user hits stop. Each retry goes through app-level play(), so we resume
+     LIVE from a fresh connection, never a stale mid-call buffer. */
+  let resumePoll = null;
+  function armResumePoll(){
+    if(resumePoll) return;
+    resumePoll = setInterval(()=>{
+      if(!wantPlaying){ stopResumePoll(); return; }
+      if(!player.paused){ stopResumePoll(); return; }       // audio is back — done
+      if(reconnectTimer || bufferWatch) return;             // network recovery already owns this failure
+      if(document.visibilityState !== 'visible') return;    // throttled anyway; foreground handlers cover the return
+      play();
+    }, CONFIG.RESUME_POLL_MS);
+  }
+  function stopResumePoll(){
+    if(resumePoll){ clearInterval(resumePoll); resumePoll = null; }
+  }
+  player.addEventListener('pause', ()=>{
+    // stop() flips wantPlaying to false BEFORE pausing, so a user-initiated
+    // pause never lands here. Anything else pausing us — an incoming or
+    // outgoing call, Siri, another app grabbing audio focus, an OS resource
+    // reclaim — does, and gets the resume poller.
+    if(wantPlaying) armResumePoll();
+  });
+
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState !== 'visible') return;
+    resumeIfNeeded();
+    if(wantPlaying) pollMeta();   // catch the track readout up after the screen wakes
+  });
+  window.addEventListener('focus',   resumeIfNeeded);   // call-end / app-switch back
+  window.addEventListener('pageshow', resumeIfNeeded);  // returning from the bfcache
+
+  /* ---------------- boot ---------------- */
+  (async ()=>{
+    loadSaved();
+    loadGeoSetting();
+    keepAwake = store.get('drive-radio-awake') !== '0';   // on unless switched off
+
+    // Default to Rádio Cidade; restore user's last choice if they changed it
+    const defaultId = CONFIG.DEFAULT_STATION_ID;
+    const lastId = store.get('drive-radio-last');
+    const targetId = lastId || defaultId;
+    const idx = stations.findIndex(s => s.id === targetId);
+    current = idx >= 0 ? idx : stations.findIndex(s => s.id === defaultId);
+    if(current < 0) current = 0;
+
+    save();   // persist the migrated list (Rai Isoradio added, Absolute/Virgin presets removed, Sanef labels refreshed) right away
+    renderPresets();
+    renderNow();
+    renderGeoToggle();
+    renderAwakeToggle();
+    if(geoAuto) startGeo();
+
+    // Background-refresh directory stations without blocking: those with no
+    // URLs, stale URLs, OR no logo yet. The last case backfills favicons for
+    // built-in stations whose streams were already cached (so they'd otherwise
+    // never re-hit the directory and never pick up a logo). Re-render when one
+    // resolves so the new logo appears on the tiles and now-playing view.
+    const STALE = CONFIG.CACHE_TTL_MS;
+    stations
+      .filter(s => s.rbSearch && (!s.logo || !s.urls.length || !s.urlsTs || Date.now() - s.urlsTs > STALE))
+      .forEach(s => refreshUrls(s).then(touched => {
+        if(touched){ renderPresets(); if(stations[current] === s) renderNow(); }
+      }));
+
+    // Auto-play Rádio Cidade (or whatever was last playing) on launch.
+    // iOS requires a user gesture before the first play; the .catch() silently
+    // handles that case — the user just taps play once and it works from then on.
+    tune(current, true);
+  })();
 })();
 </script>
 </body>
